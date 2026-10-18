@@ -16,8 +16,13 @@ router = APIRouter()
 CHALLENGE_EXPIRATION_TIME = 60
 TOKEN_EXPIRATION_TIME = 60
 
+class Challenge(BaseModel):
+    sn: str
+    challenge: str
+    expires_at: int
+
 @router.get("/auth/challenge")
-async def create_challenge(sn: str):
+async def create_challenge(sn: str) -> Challenge:
 
     device = db.devices.find_one({"sn": sn})
     if not device:
