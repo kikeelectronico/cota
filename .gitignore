@@ -1,6 +1,7 @@
 docker-compose.yml
 Dockerfile
 ref.py
+plan.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
