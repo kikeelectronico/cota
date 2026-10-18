@@ -9,12 +9,11 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
+from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
+
 from database.database import db
 
 router = APIRouter()
-
-CHALLENGE_EXPIRATION_TIME = 60
-TOKEN_EXPIRATION_TIME = 60
 
 class Challenge(BaseModel):
     sn: str
