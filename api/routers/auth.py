@@ -1,8 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 import time
 import secrets
-from pydantic import BaseModel
-# from typing import Optional
 import base64
 import hashlib
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -10,15 +8,11 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
+from schemas.auth import Challenge, ChallegeValidation, Token
 
 from database.database import db
 
 router = APIRouter()
-
-class Challenge(BaseModel):
-    sn: str
-    challenge: str
-    expires_at: int
 
 @router.get("/auth/challenge")
 async def create_challenge(sn: str) -> Challenge:
@@ -41,17 +35,6 @@ async def create_challenge(sn: str) -> Challenge:
         "challenge": challenge,
         "expires_at": expires_at
     }
-
-class ChallegeValidation(BaseModel):
-    sn: str
-    challenge: str
-    expires_at: int
-    signature: str
-
-class Token(BaseModel):
-    sn: str
-    access_token: str
-    expires_at: int
 
 @router.post("/auth/token")
 async def verify_device_auth(body: ChallegeValidation) -> Token:
