@@ -38,7 +38,7 @@ async def create_challenge(sn: str):
         "expires_at": expires_at
     }
 
-class ChallegeIn(BaseModel):
+class ChallegeValidation(BaseModel):
     sn: str
     challenge: str
     expires_at: int
@@ -50,7 +50,7 @@ class Token(BaseModel):
     expires_at: int
 
 @router.post("/auth/token")
-async def verify_device_auth(body: ChallegeIn) -> Token:
+async def verify_device_auth(body: ChallegeValidation) -> Token:
     challenge = body.json()
 
     # Validate the challenge
