@@ -44,9 +44,13 @@ class ChallegeIn(BaseModel):
     expires_at: int
     signature: str
 
+class Token(BaseModel):
+    sn: str
+    access_token: str
+    expires_at: int
 
 @router.post("/auth/token")
-async def verify_device_auth(body: ChallegeIn):
+async def verify_device_auth(body: ChallegeIn) -> Token:
     challenge = body.json()
 
     # Validate the challenge
