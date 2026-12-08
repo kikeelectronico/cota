@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class Device(BaseModel):
@@ -25,27 +25,6 @@ class DevicePatch(BaseModel):
 class DevicePing(BaseModel):
     sn: str
     last_contact: float
-
-
-class Firmware(BaseModel):
-    device_type: str
-    version_code: Union[str, int]
-    checksum_sha256: str
-
-    class Config:
-        extra = "allow"
-
-
-class Channel(BaseModel):
-    id: str = Field(alias="_id")
-    name: str
-    description: str
-    firmwares: List[str]
-    config: Dict[str, Any]
-
-    class Config:
-        extra = "allow"
-        allow_population_by_field_name = True
 
 
 class FirmwareUpdate(BaseModel):

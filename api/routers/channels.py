@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import UUID4
 from uuid import uuid4
+from typing import Optional
 
 from database.database import db
-from schemas.channels import Channel, ChannelCreate, ChannelPatch, ChannelUpdate
+from schemas.channels import Channel, ChannelCreate, ChannelPatch, ChannelUpdate, Firmware, FirmwareCreate
+from storage.storage import delete_firmware_binary, save_firmware_binary
 
 router = APIRouter()
 
@@ -17,6 +19,18 @@ def get_channel_projection():
             "description": 1,
             "config": 1,
             "firmwares": 1
+        }
+    }
+
+
+def get_firmware_projection():
+    return {
+        "$project": {
+            "_id": 0,
+            "id": "$_id",
+            "device_type": 1,
+            "version_code": 1,
+            "checksum_sha256": 1
         }
     }
 
@@ -107,3 +121,83 @@ async def delete_channel(channel_id: UUID4):
         raise HTTPException(status_code=409, detail="Channel has firmwares")
 
     db.channels.delete_one({"_id": str(channel_id)})
+
+
+@router.get("/channels/{channel_id}/firmwares/{firmware_id}", response_model=Firmware)
+async def get_firmware(channel_id: UUID4, firmware_id: UUID4) -> Firmware:
+    channel = db.channels.find_one({"_id": str(channel_id)}, {"firmwares": 1})
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    if firmware_id not in channel.get("firmwares", []):
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    firmwares = db.firmwares.aggregate([
+        {"$match": {"_id": str(firmware_id)}},
+        get_firmware_projection()
+    ])
+    firmware = next(firmwares, None)
+    if not firmware:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    return firmware
+
+
+@router.post("/channels/{channel_id}/firmwares", status_code=201, response_model=Firmware)
+async def create_firmware(
+    channel_id: UUID4,
+    device_type: str = Form(...),
+    version_code: str = Form(...),
+    checksum_sha256: str = Form(...),
+    firmware_bin: UploadFile = File(..., alias="bin")
+) -> Firmware:
+    channel_id = str(channel_id)
+    if not db.channels.find_one({"_id": channel_id}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    body = FirmwareCreate(
+        device_type=device_type,
+        version_code=version_code,
+        checksum_sha256=checksum_sha256
+    )
+    firmware_id = str(uuid4())
+    firmware = body.dict()
+    firmware["_id"] = firmware_id
+
+    save_firmware_binary(firmware_id, firmware_bin.file)
+    try:
+        db.firmwares.insert_one({"_id": firmware_id, **firmware})
+        result = db.channels.update_one(
+            {"_id": channel_id},
+            {"$push": {"firmwares": firmware_id}}
+        )
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="Channel not found")
+    except Exception:
+        db.firmwares.delete_one({"_id": firmware_id})
+        delete_firmware_binary(firmware_id)
+        raise
+
+    return {"id": firmware_id, **firmware}
+
+
+@router.delete("/channels/{channel_id}/firmwares/{firmware_id}", status_code=204)
+async def delete_firmware(channel_id: UUID4, firmware_id: UUID4):
+    channel_id = str(channel_id)
+    firmware_id = str(firmware_id)
+    channel = db.channels.find_one({"_id": channel_id}, {"firmwares": 1})
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    if firmware_id not in channel.get("firmwares", []):
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    if not db.firmwares.find_one({"_id": firmware_id}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    delete_firmware_binary(firmware_id)
+    db.firmwares.delete_one({"_id": firmware_id})
+    db.channels.update_one(
+        {"_id": channel_id},
+        {"$pull": {"firmwares": firmware_id}}
+    )

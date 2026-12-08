@@ -9,7 +9,8 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
-from schemas.devices import Channel, Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, Firmware, FirmwareUpdate, Token
+from schemas.channels import Channel, Firmware
+from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, FirmwareUpdate, Token
 
 from database.database import db
 from storage.storage import get_firmware_path
@@ -181,7 +182,19 @@ def get_device_channel(device):
 
 def get_channel_firmware(channel) -> Optional[Firmware]:
     for firmware_id in reversed(channel.firmwares):
-        firmware_data = db.firmwares.find_one({"_id": firmware_id}, {"_id": 0})
+        firmware_data = db.firmwares.aggregate([
+            {"$match": {"_id": firmware_id}},
+            {
+                "$project": {
+                    "_id": 0,
+                    "id": "$_id",
+                    "device_type": 1,
+                    "version_code": 1,
+                    "checksum_sha256": 1
+                }
+            }
+        ])
+        firmware_data = next(firmware_data, None)
         if firmware_data:
             return Firmware(**firmware_data)
 
@@ -224,7 +237,7 @@ async def get_firmware_bin(sn: str):
         raise HTTPException(status_code=404, detail="Firmware not found")
 
     try:
-        firmware_path = get_firmware_path(str(firmware.version_code))
+        firmware_path = get_firmware_path(str(firmware.id))
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
 

@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, UUID4
+from pydantic import BaseModel, Field, UUID4
 
 
 class ChannelCreate(BaseModel):
@@ -30,8 +30,28 @@ class ChannelPatch(BaseModel):
 
 
 class Channel(BaseModel):
-    id: UUID4
+    id: UUID4 = Field(alias="_id")
     name: str
     description: str
     config: Dict[str, Any]
     firmwares: List[UUID4]
+
+    class Config:
+        extra = "allow"
+        allow_population_by_field_name = True
+
+
+class FirmwareCreate(BaseModel):
+    device_type: str
+    version_code: str
+    checksum_sha256: str
+
+    class Config:
+        extra = "forbid"
+
+
+class Firmware(BaseModel):
+    id: UUID4
+    device_type: str
+    version_code: str
+    checksum_sha256: str
