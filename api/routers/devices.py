@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+from typing import Optional
 import time
 import secrets
 import base64
@@ -8,7 +9,7 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
-from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DeviceModel, DevicePatch, DevicePing, Firmware, FirmwareUpdate, Token
+from schemas.devices import Channel, Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, Firmware, FirmwareUpdate, Token
 
 from database.database import db
 from storage.storage import get_firmware_path
@@ -171,27 +172,20 @@ async def verify_device_auth(sn: str, body: ChallegeValidation) -> Token:
 
 
 def get_device_channel(device):
-    model_data = db.models.find_one({"_id": device["model"]}, {"_id": 0})
-    if not model_data:
-        raise HTTPException(status_code=404, detail="Model not found")
-
-    model = DeviceModel(**model_data)
-    channel = next((channel for channel in model.channels if channel.name == device["channel"]), None)
-    if channel is None:
+    channel_data = db.channels.find_one({"_id": device["channel"]})
+    if not channel_data:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    return channel
+    return Channel(**channel_data)
 
 
-def get_channel_firmware(channel) -> Firmware:
-    if not channel.firmwares:
-        raise HTTPException(status_code=404, detail="Firmware not found")
+def get_channel_firmware(channel) -> Optional[Firmware]:
+    for firmware_id in reversed(channel.firmwares):
+        firmware_data = db.firmwares.find_one({"_id": firmware_id}, {"_id": 0})
+        if firmware_data:
+            return Firmware(**firmware_data)
 
-    firmware_data = db.firmwares.find_one({"_id": channel.firmwares[-1]}, {"_id": 0})
-    if not firmware_data:
-        raise HTTPException(status_code=404, detail="Firmware not found")
-
-    return Firmware(**firmware_data)
+    return None
 
 
 @router.get("/devices/{sn}/ota/firmware", response_model=FirmwareUpdate)
@@ -201,7 +195,10 @@ async def get_firmware_update(sn: str) -> FirmwareUpdate:
         raise HTTPException(status_code=404, detail="Device not found")
 
     channel = get_device_channel(device)
-    firmware = get_channel_firmware(channel) if channel.firmwares else None
+    firmware = get_channel_firmware(channel)
+    if not firmware:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
     firmware_version = device.get("firmware_version")
     latest_version = firmware.version_code if firmware else firmware_version
     update_available = firmware is not None and latest_version != firmware_version
@@ -223,8 +220,11 @@ async def get_firmware_bin(sn: str):
 
     channel = get_device_channel(device)
     firmware = get_channel_firmware(channel)
+    if not firmware:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
     try:
-        firmware_path = get_firmware_path(firmware.binary_path)
+        firmware_path = get_firmware_path(str(firmware.version_code))
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
 
