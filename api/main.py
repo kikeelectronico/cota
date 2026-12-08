@@ -1,7 +1,44 @@
+from contextlib import asynccontextmanager
+import os
+from uuid import uuid4
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
+
+from database.database import client, db
 from routers import channels, devices, users
 
-app = FastAPI()
+
+def initialize_database():
+    load_dotenv(dotenv_path=".env")
+    client.admin.command("ping")
+    db.users.create_index("username", unique=True)
+
+    if db.users.count_documents({}) > 0:
+        return
+
+    username = os.environ.get("INITIAL_USER_USERNAME")
+    password = os.environ.get("INITIAL_USER_PASSWORD")
+    if not username or not password:
+        raise RuntimeError(
+            "INITIAL_USER_USERNAME and INITIAL_USER_PASSWORD are required to create the initial user"
+        )
+
+    db.users.insert_one({
+        "_id": str(uuid4()),
+        "username": username,
+        "password_hash": users.get_password_hash(password),
+        "name": username
+    })
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(devices.router)
 app.include_router(channels.router)
 app.include_router(users.router)
