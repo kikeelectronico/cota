@@ -1,0 +1,37 @@
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, UUID4
+
+
+class ChannelCreate(BaseModel):
+    name: str
+    description: str
+    config: Dict[str, Any]
+
+    class Config:
+        extra = "forbid"
+
+
+class ChannelUpdate(BaseModel):
+    name: str
+    description: str
+    config: Dict[str, Any]
+
+    class Config:
+        extra = "forbid"
+
+
+class ChannelPatch(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    config: Optional[Dict[str, Any]] = None
+
+    class Config:
+        extra = "forbid"
+
+
+class Channel(BaseModel):
+    id: UUID4
+    name: str
+    description: str
+    config: Dict[str, Any]
+    firmwares: List[UUID4]

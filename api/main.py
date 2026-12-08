@@ -1,8 +1,9 @@
 from fastapi import FastAPI
-from routers import devices
+from routers import channels, devices
 
 app = FastAPI()
 app.include_router(devices.router)
+app.include_router(channels.router)
 
 if __name__ == "__main__":
    import uvicorn
