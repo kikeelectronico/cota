@@ -1,13 +1,14 @@
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import UUID4
 from uuid import uuid4
 from typing import Optional
 
 from database.database import db
+from middleware.auth import user_auth
 from schemas.channels import Channel, ChannelCreate, ChannelPatch, ChannelUpdate, Firmware, FirmwareCreate
 from storage.storage import delete_firmware_binary, save_firmware_binary
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(user_auth)])
 
 
 def get_channel_projection():

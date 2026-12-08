@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 import hashlib
 import hmac
 import secrets
@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from config.constants import TOKEN_EXPIRATION_TIME
 from database.database import db
+from middleware.auth import user_auth
 from schemas.users import User, UserCreate, UserCredentials, UserPatch, UserToken, UserUpdate
 
 router = APIRouter()
@@ -50,14 +51,27 @@ def check_username(username: str, user_id=None):
         raise HTTPException(status_code=409, detail="Username already exists")
 
 
+def check_user_access(username: str, principal):
+    if principal["username"] != username:
+        raise HTTPException(status_code=403, detail="Users can only access their own profile")
+
+
 @router.get("/users", response_model=list[User])
-async def get_users():
-    users = db.users.find({}, {"_id": 0, "username": 1, "name": 1})
-    return list(users)
+async def get_users(principal=Depends(user_auth)):
+    user = db.users.find_one(
+        {"username": principal["username"]},
+        {"_id": 0, "username": 1, "name": 1}
+    )
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    return [user]
 
 
 @router.get("/users/{username}", response_model=User)
-async def get_user(username: str) -> User:
+async def get_user(username: str, principal=Depends(user_auth)) -> User:
+    check_user_access(username, principal)
+
     user = db.users.find_one(
         {"username": username},
         {"_id": 0, "username": 1, "name": 1}
@@ -68,7 +82,7 @@ async def get_user(username: str) -> User:
     return user
 
 
-@router.post("/users", status_code=201, response_model=User)
+@router.post("/users", status_code=201, response_model=User, dependencies=[Depends(user_auth)])
 async def create_user(body: UserCreate) -> User:
     check_username(body.username)
 
@@ -84,7 +98,9 @@ async def create_user(body: UserCreate) -> User:
 
 
 @router.put("/users/{username}", response_model=User)
-async def update_user(username: str, body: UserUpdate) -> User:
+async def update_user(username: str, body: UserUpdate, principal=Depends(user_auth)) -> User:
+    check_user_access(username, principal)
+
     user = db.users.find_one({"username": username}, {"_id": 1})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -102,7 +118,9 @@ async def update_user(username: str, body: UserUpdate) -> User:
 
 
 @router.patch("/users/{username}", response_model=User)
-async def patch_user(username: str, body: UserPatch) -> User:
+async def patch_user(username: str, body: UserPatch, principal=Depends(user_auth)) -> User:
+    check_user_access(username, principal)
+
     user = db.users.find_one({"username": username}, {"_id": 1})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -117,9 +135,9 @@ async def patch_user(username: str, body: UserPatch) -> User:
     if changes:
         db.users.update_one({"_id": user["_id"]}, {"$set": changes})
 
-
+    updated_username = changes.get("username", username)
     user = db.users.find_one(
-        {"username": username},
+        {"username": updated_username},
         {"_id": 0, "username": 1, "name": 1}
     )
     if not user:
@@ -129,7 +147,9 @@ async def patch_user(username: str, body: UserPatch) -> User:
 
 
 @router.delete("/users/{username}", status_code=204)
-async def delete_user(username: str):
+async def delete_user(username: str, principal=Depends(user_auth)):
+    check_user_access(username, principal)
+
     user = db.users.find_one({"username": username}, {"_id": 1})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from typing import Optional
 import time
@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
+from middleware.auth import user_auth, user_or_device_auth
 from schemas.channels import Channel, Firmware
 from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, FirmwareUpdate, Token
 
@@ -18,14 +19,21 @@ from storage.storage import get_firmware_path
 router = APIRouter()
 
 
-@router.get("/devices", response_model=list[Device])
+def check_device_access(sn, principal):
+    if principal["type"] == "device" and principal["sn"] != sn:
+        raise HTTPException(status_code=403, detail="A device can only access itself")
+
+
+@router.get("/devices", response_model=list[Device], dependencies=[Depends(user_auth)])
 async def get_devices():
     devices = db.devices.find({}, {"_id": 0})
     return list(devices)
 
 
 @router.get("/devices/{sn}", response_model=Device)
-async def get_device(sn: str) -> Device:
+async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
+    check_device_access(sn, principal)
+
     device = db.devices.find_one({"sn": sn}, {"_id": 0})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -33,7 +41,7 @@ async def get_device(sn: str) -> Device:
     return device
 
 
-@router.post("/devices", status_code=201, response_model=Device)
+@router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_auth)])
 async def create_device(body: Device) -> Device:
     device = body.model_dump()
 
@@ -44,7 +52,7 @@ async def create_device(body: Device) -> Device:
     return body
 
 
-@router.put("/devices/{sn}", response_model=Device)
+@router.put("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
 async def update_device(sn: str, body: Device) -> Device:
     device = db.devices.find_one({"sn": sn}, {"_id": 0})
     if not device:
@@ -58,7 +66,7 @@ async def update_device(sn: str, body: Device) -> Device:
     return device
 
 
-@router.patch("/devices/{sn}", response_model=Device)
+@router.patch("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
 async def patch_device(sn: str, body: DevicePatch) -> Device:
     device = db.devices.find_one({"sn": sn}, {"_id": 0})
     if not device:
@@ -75,7 +83,9 @@ async def patch_device(sn: str, body: DevicePatch) -> Device:
 
 
 @router.put("/devices/{sn}/ping", response_model=DevicePing)
-async def ping_device(sn: str) -> DevicePing:
+async def ping_device(sn: str, principal=Depends(user_or_device_auth)) -> DevicePing:
+    check_device_access(sn, principal)
+
     last_contact = time.time()
     result = db.devices.update_one({"sn": sn}, {"$set": {"last_contact": last_contact}})
     if result.matched_count == 0:
@@ -201,8 +211,10 @@ def get_channel_firmware(channel) -> Optional[Firmware]:
     return None
 
 
-@router.get("/devices/{sn}/ota/firmware", response_model=FirmwareUpdate)
-async def get_firmware_update(sn: str) -> FirmwareUpdate:
+@router.get("/devices/{sn}/ota/firmwares", response_model=FirmwareUpdate)
+async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -> FirmwareUpdate:
+    check_device_access(sn, principal)
+
     device = db.devices.find_one({"sn": sn})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -226,7 +238,9 @@ async def get_firmware_update(sn: str) -> FirmwareUpdate:
 
 
 @router.get("/devices/{sn}/ota/firmware/bin")
-async def get_firmware_bin(sn: str):
+async def get_firmware_bin(sn: str, principal=Depends(user_or_device_auth)):
+    check_device_access(sn, principal)
+
     device = db.devices.find_one({"sn": sn})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -245,7 +259,9 @@ async def get_firmware_bin(sn: str):
 
 
 @router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
-async def get_device_config(sn: str) -> DeviceConfig:
+async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> DeviceConfig:
+    check_device_access(sn, principal)
+
     device = db.devices.find_one({"sn": sn})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
