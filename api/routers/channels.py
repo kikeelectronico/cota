@@ -56,7 +56,7 @@ async def get_channel_by_id(channel_id: UUID4) -> Channel:
 @router.post("/channels", status_code=201, response_model=Channel)
 async def create_channel(body: ChannelCreate) -> Channel:
     channel_id = str(uuid4())
-    channel = body.dict()
+    channel = body.model_dump()
     channel["_id"] = channel_id
     channel["firmwares"] = []
 
@@ -75,7 +75,7 @@ async def create_channel(body: ChannelCreate) -> Channel:
 async def update_channel(channel_id: UUID4, body: ChannelUpdate) -> Channel:
     result = db.channels.update_one(
         {"_id": str(channel_id)},
-        {"$set": body.dict()}
+        {"$set": body.model_dump()}
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Channel not found")
@@ -161,7 +161,7 @@ async def create_firmware(
         checksum_sha256=checksum_sha256
     )
     firmware_id = str(uuid4())
-    firmware = body.dict()
+    firmware = body.model_dump()
     firmware["_id"] = firmware_id
 
     save_firmware_binary(firmware_id, firmware_bin.file)

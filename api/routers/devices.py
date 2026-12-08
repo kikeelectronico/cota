@@ -35,7 +35,7 @@ async def get_device(sn: str) -> Device:
 
 @router.post("/devices", status_code=201, response_model=Device)
 async def create_device(body: Device) -> Device:
-    device = body.dict()
+    device = body.model_dump()
 
     if db.devices.find_one({"sn": device["sn"]}):
         raise HTTPException(status_code=409, detail="Device already exists")
@@ -53,7 +53,7 @@ async def update_device(sn: str, body: Device) -> Device:
     if body.sn != sn:
         raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
 
-    device = body.dict()
+    device = body.model_dump()
     db.devices.replace_one({"sn": sn}, device)
     return device
 
@@ -109,7 +109,7 @@ async def create_challenge(sn: str) -> Challenge:
 
 @router.post("/devices/{sn}/auth/token")
 async def verify_device_auth(sn: str, body: ChallegeValidation) -> Token:
-    challenge = body.dict()
+    challenge = body.model_dump()
 
     if challenge["sn"] != sn:
         raise HTTPException(status_code=403, detail="Device serial number does not match")
