@@ -1,0 +1,244 @@
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+import time
+import secrets
+import base64
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.exceptions import InvalidSignature
+
+from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
+from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DeviceModel, DevicePatch, DevicePing, Firmware, FirmwareUpdate, Token
+
+from database.database import db
+from storage.storage import get_firmware_path
+
+router = APIRouter()
+
+
+@router.get("/devices", response_model=list[Device])
+async def get_devices():
+    devices = db.devices.find({}, {"_id": 0})
+    return list(devices)
+
+
+@router.get("/devices/{sn}", response_model=Device)
+async def get_device(sn: str) -> Device:
+    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    return device
+
+
+@router.post("/devices", status_code=201, response_model=Device)
+async def create_device(body: Device) -> Device:
+    device = body.dict()
+
+    if db.devices.find_one({"sn": device["sn"]}):
+        raise HTTPException(status_code=409, detail="Device already exists")
+
+    db.devices.insert_one(device)
+    return body
+
+
+@router.put("/devices/{sn}", response_model=Device)
+async def update_device(sn: str, body: Device) -> Device:
+    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    if body.sn != sn:
+        raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
+
+    device = body.dict()
+    db.devices.replace_one({"sn": sn}, device)
+    return device
+
+
+@router.patch("/devices/{sn}", response_model=Device)
+async def patch_device(sn: str, body: DevicePatch) -> Device:
+    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    if body.sn is not None and body.sn != sn:
+        raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
+
+    changes = body.dict(exclude_unset=True)
+    changes.pop("sn", None)
+    db.devices.update_one({"sn": sn}, {"$set": changes})
+    device.update(changes)
+    return device
+
+
+@router.put("/devices/{sn}/ping", response_model=DevicePing)
+async def ping_device(sn: str) -> DevicePing:
+    last_contact = time.time()
+    result = db.devices.update_one({"sn": sn}, {"$set": {"last_contact": last_contact}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    return {"sn": sn, "last_contact": last_contact}
+
+
+@router.get("/devices/{sn}/auth/challenge")
+async def create_challenge(sn: str) -> Challenge:
+
+    device = db.devices.find_one({"sn": sn})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    challenge = secrets.token_hex(16)
+    expires_at = time.time() + CHALLENGE_EXPIRATION_TIME
+
+    db.challenges.insert_one({
+        "sn": sn,
+        "challenge": challenge,
+        "expires_at": expires_at
+    })
+
+    return {
+        "sn": sn,
+        "challenge": challenge,
+        "expires_at": expires_at
+    }
+
+
+@router.post("/devices/{sn}/auth/token")
+async def verify_device_auth(sn: str, body: ChallegeValidation) -> Token:
+    challenge = body.dict()
+
+    if challenge["sn"] != sn:
+        raise HTTPException(status_code=403, detail="Device serial number does not match")
+
+    # Validate the challenge
+    if not (challenge["expires_at"] > time.time()):
+        raise HTTPException(status_code=403, detail="Expired challenge")
+
+    challenge_entry = db.challenges.find_one({
+        "sn": challenge["sn"],
+        "challenge": challenge["challenge"]
+    })
+
+    if not challenge_entry:
+        raise HTTPException(status_code=403, detail="Invalid challenge")
+
+    # Get the device public key
+    device = db.devices.find_one({"sn": challenge["sn"]}, {"_id": 0, "public_key": 1})
+    if not device or "public_key" not in device:
+        raise HTTPException(status_code=404, detail="Device not found or without public key")
+
+    public_key_pem = device["public_key"]
+    public_key = serialization.load_pem_public_key(public_key_pem.encode())
+
+    # Verify the signature
+    try:
+        public_key.verify(
+            base64.b64decode(challenge["signature"]),
+            challenge["challenge"].encode(),
+            padding.PKCS1v15(),
+            hashes.SHA256()
+        )
+    except InvalidSignature:
+        raise HTTPException(status_code=403, detail="Invalid signature")
+
+    # Delete challenge
+    db.challenges.delete_one({"_id": challenge_entry["_id"]})
+
+    # Create the acess token
+    token = secrets.token_hex(32)
+    expires_at = time.time() + TOKEN_EXPIRATION_TIME
+
+    filter = {"sn": challenge["sn"]}
+    data = {
+        "access_token": {
+            "token": token,
+            "expires_at": expires_at
+        }
+    }
+    result = db.devices.update_one(filter, {"$set": data})
+    update_status = result._UpdateResult__raw_result["updatedExisting"]
+
+    if not update_status:
+        raise HTTPException(status_code=500, detail="Unable to create the access token")
+
+    return {
+        "sn": challenge["sn"],
+        "access_token": token,
+        "expires_at": expires_at
+    }
+
+
+def get_device_channel(device):
+    model_data = db.models.find_one({"_id": device["model"]}, {"_id": 0})
+    if not model_data:
+        raise HTTPException(status_code=404, detail="Model not found")
+
+    model = DeviceModel(**model_data)
+    channel = next((channel for channel in model.channels if channel.name == device["channel"]), None)
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    return channel
+
+
+def get_channel_firmware(channel) -> Firmware:
+    if not channel.firmwares:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    firmware_data = db.firmwares.find_one({"_id": channel.firmwares[-1]}, {"_id": 0})
+    if not firmware_data:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+
+    return Firmware(**firmware_data)
+
+
+@router.get("/devices/{sn}/ota/firmware", response_model=FirmwareUpdate)
+async def get_firmware_update(sn: str) -> FirmwareUpdate:
+    device = db.devices.find_one({"sn": sn})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    channel = get_device_channel(device)
+    firmware = get_channel_firmware(channel) if channel.firmwares else None
+    firmware_version = device.get("firmware_version")
+    latest_version = firmware.version_code if firmware else firmware_version
+    update_available = firmware is not None and latest_version != firmware_version
+
+    return {
+        "update_available": update_available,
+        "current_version": firmware_version,
+        "latest_version": latest_version,
+        "download_url": f"/devices/{sn}/ota/firmware/bin" if update_available else None,
+        "checksum_sha256": firmware.checksum_sha256 if firmware else None
+    }
+
+
+@router.get("/devices/{sn}/ota/firmware/bin")
+async def get_firmware_bin(sn: str):
+    device = db.devices.find_one({"sn": sn})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    channel = get_device_channel(device)
+    firmware = get_channel_firmware(channel)
+    try:
+        firmware_path = get_firmware_path(firmware.binary_path)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(status_code=404, detail="Firmware binary not found")
+
+    return FileResponse(firmware_path, media_type="application/octet-stream")
+
+
+@router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
+async def get_device_config(sn: str) -> DeviceConfig:
+    device = db.devices.find_one({"sn": sn})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    channel = get_device_channel(device)
+    config = channel.config.copy()
+    config.update(device.get("config") or {})
+
+    return config
