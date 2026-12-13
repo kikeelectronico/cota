@@ -30,7 +30,7 @@ class ChannelPatch(BaseModel):
 
 
 class Channel(BaseModel):
-    id: UUID4 = Field(alias="_id")
+    id: UUID4
     name: str
     description: str
     config: Dict[str, Any]
@@ -38,7 +38,6 @@ class Channel(BaseModel):
 
     class Config:
         extra = "allow"
-        allow_population_by_field_name = True
 
 
 class FirmwareCreate(BaseModel):
