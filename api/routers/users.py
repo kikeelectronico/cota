@@ -125,7 +125,7 @@ async def patch_user(username: str, body: UserPatch, principal=Depends(user_auth
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    changes = body.dict(exclude_unset=True, exclude_none=True)
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
     if "username" in changes:
         check_username(changes["username"], user["_id"])
     if "password" in changes:

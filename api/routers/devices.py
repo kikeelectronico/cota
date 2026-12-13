@@ -75,7 +75,7 @@ async def patch_device(sn: str, body: DevicePatch) -> Device:
     if body.sn is not None and body.sn != sn:
         raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
 
-    changes = body.dict(exclude_unset=True)
+    changes = body.model_dump(exclude_unset=True)
     changes.pop("sn", None)
     db.devices.update_one({"sn": sn}, {"$set": changes})
     device.update(changes)

@@ -97,7 +97,7 @@ async def patch_channel(channel_id: UUID4, body: ChannelPatch) -> Channel:
     if not db.channels.find_one({"_id": str(channel_id)}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    changes = body.dict(exclude_unset=True)
+    changes = body.model_dump(exclude_unset=True)
     if changes:
         db.channels.update_one({"_id": str(channel_id)}, {"$set": changes})
 
