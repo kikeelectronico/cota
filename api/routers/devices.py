@@ -187,6 +187,7 @@ def get_device_channel(device):
     if not channel_data:
         raise HTTPException(status_code=404, detail="Channel not found")
 
+    channel_data["id"] = channel_data.pop("_id")
     return Channel(**channel_data)
 
 
