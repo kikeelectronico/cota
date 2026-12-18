@@ -3,6 +3,7 @@ from pydantic import BaseModel, UUID4
 
 
 class Device(BaseModel):
+    name: str
     sn: str
     channel: UUID4
     firmware_version: Optional[Union[str, int]] = None
@@ -13,6 +14,7 @@ class Device(BaseModel):
 
 
 class DevicePatch(BaseModel):
+    name: Optional[str] = None
     sn: Optional[str] = None
     channel: Optional[UUID4] = None
     firmware_version: Optional[Union[str, int]] = None
