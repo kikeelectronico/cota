@@ -299,4 +299,8 @@ async def get_firmware_bin(sn: str, principal=Depends(user_or_device_auth)):
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
 
-    return FileResponse(firmware_path, media_type="application/octet-stream")
+    return FileResponse(
+        firmware_path,
+        media_type="application/octet-stream",
+        filename=f"{firmware['version_code']}.bin",
+    )

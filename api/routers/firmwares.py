@@ -138,7 +138,11 @@ async def download_release(firmware_id: UUID4, version_code: str):
         release_path = get_firmware_path(str(release["_id"]))
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware release binary not found")
-    return FileResponse(release_path, media_type="application/octet-stream")
+    return FileResponse(
+        release_path,
+        media_type="application/octet-stream",
+        filename=f"{version_code}.bin",
+    )
 
 
 @router.delete("/firmwares/{firmware_id}/releases/{version_code}", status_code=204)
