@@ -43,7 +43,7 @@ async def get_channels():
 async def create_channel(body: ChannelCreate) -> Channel:
     validate_firmware_type(body.device_type, body.firmware)
     channel_id = str(uuid4())
-    channel = body.model_dump()
+    channel = body.model_dump(mode="json")
     channel["_id"] = channel_id
 
     db.channels.insert_one(channel)
@@ -76,7 +76,7 @@ async def update_channel(channel_id: UUID4, body: ChannelUpdate) -> Channel:
     current = db.channels.find_one({"_id": str(channel_id)})
     if not current:
         raise HTTPException(status_code=404, detail="Channel not found")
-    changes = body.model_dump(exclude_unset=True)
+    changes = body.model_dump(exclude_unset=True, mode="json")
     firmware_id = changes.get("firmware", current.get("firmware"))
     validate_firmware_type(body.device_type, firmware_id)
     result = db.channels.update_one(
@@ -103,7 +103,7 @@ async def patch_channel(channel_id: UUID4, body: ChannelPatch) -> Channel:
     if not current:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    changes = body.model_dump(exclude_unset=True)
+    changes = body.model_dump(exclude_unset=True, mode="json")
     next_device_type = changes.get("device_type", current.get("device_type"))
     next_firmware = changes.get("firmware", current.get("firmware"))
     validate_firmware_type(next_device_type, next_firmware)
