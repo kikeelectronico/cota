@@ -2,6 +2,11 @@ from pydantic import BaseModel
 from typing import Optional
 
 
+class User(BaseModel):
+    username: str
+    name: str
+
+
 class UserCreate(BaseModel):
     username: str
     password: str
@@ -27,11 +32,6 @@ class UserPatch(BaseModel):
 
     class Config:
         extra = "forbid"
-
-
-class User(BaseModel):
-    username: str
-    name: str
 
 
 class UserCredentials(BaseModel):

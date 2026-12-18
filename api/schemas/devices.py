@@ -49,17 +49,6 @@ class DevicePing(BaseModel):
     last_contact: float
 
 
-class FirmwareUpdate(BaseModel):
-    update_available: bool
-    current_version: Optional[Union[str, int]] = None
-    latest_version: Optional[Union[str, int]] = None
-    download_url: Optional[str] = None
-    checksum_sha256: Optional[str] = None
-
-
-DeviceConfig = Dict[str, Any]
-
-
 class Challenge(BaseModel):
     sn: str
     challenge: str
@@ -77,3 +66,14 @@ class Token(BaseModel):
     sn: str
     access_token: str
     expires_at: float
+
+
+DeviceConfig = Dict[str, Any]
+
+
+class FirmwareUpdate(BaseModel):
+    update_available: bool
+    current_version: Optional[Union[str, int]] = None
+    latest_version: Optional[Union[str, int]] = None
+    download_url: Optional[str] = None
+    checksum_sha256: Optional[str] = None
