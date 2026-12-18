@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from database.database import client, db
-from routers import channels, devices, users
+from routers import channels, devices, firmwares, users
 
 
 def initialize_database():
@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(devices.router)
 app.include_router(channels.router)
+app.include_router(firmwares.router)
 app.include_router(users.router)
 
 if __name__ == "__main__":

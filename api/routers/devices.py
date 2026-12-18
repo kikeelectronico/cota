@@ -10,7 +10,8 @@ from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
 from middleware.auth import user_auth, user_or_device_auth
-from schemas.channels import Channel, Firmware
+from schemas.channels import Channel
+from schemas.firmwares import Firmware
 from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, FirmwareUpdate, Token
 
 from database.database import db
@@ -192,24 +193,16 @@ def get_device_channel(device):
 
 
 def get_channel_firmware(channel) -> Optional[Firmware]:
-    for firmware_id in reversed(channel.firmwares):
-        firmware_data = db.firmwares.aggregate([
-            {"$match": {"_id": firmware_id}},
-            {
-                "$project": {
-                    "_id": 0,
-                    "id": "$_id",
-                    "device_type": 1,
-                    "version_code": 1,
-                    "checksum_sha256": 1
-                }
-            }
-        ])
-        firmware_data = next(firmware_data, None)
-        if firmware_data:
-            return Firmware(**firmware_data)
-
-    return None
+    firmware_id = channel.firmware
+    if not firmware_id:
+        return None
+    firmware_data = db.firmwares.find_one(
+        {"_id": str(firmware_id)},
+        {"_id": 0, "device_type": 1, "version_code": 1, "checksum_sha256": 1},
+    )
+    if not firmware_data:
+        return None
+    return Firmware(id=firmware_id, **firmware_data)
 
 
 @router.get("/devices/{sn}/ota/firmwares", response_model=FirmwareUpdate)

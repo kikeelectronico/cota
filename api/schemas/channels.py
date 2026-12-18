@@ -1,11 +1,13 @@
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field, UUID4
+from typing import Any, Dict, Optional
+from pydantic import BaseModel, UUID4
 
 
 class ChannelCreate(BaseModel):
     name: str
     description: str
+    device_type: str
     config: Dict[str, Any]
+    firmware: Optional[UUID4] = None
 
     class Config:
         extra = "forbid"
@@ -14,7 +16,9 @@ class ChannelCreate(BaseModel):
 class ChannelUpdate(BaseModel):
     name: str
     description: str
+    device_type: str
     config: Dict[str, Any]
+    firmware: Optional[UUID4] = None
 
     class Config:
         extra = "forbid"
@@ -23,6 +27,8 @@ class ChannelUpdate(BaseModel):
 class ChannelPatch(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
+    device_type: Optional[str] = None
+    firmware: Optional[UUID4] = None
     config: Optional[Dict[str, Any]] = None
 
     class Config:
@@ -33,24 +39,9 @@ class Channel(BaseModel):
     id: UUID4
     name: str
     description: str
+    device_type: str
     config: Dict[str, Any]
-    firmwares: List[UUID4]
+    firmware: Optional[UUID4] = None
 
     class Config:
         extra = "allow"
-
-
-class FirmwareCreate(BaseModel):
-    device_type: str
-    version_code: str
-    checksum_sha256: str
-
-    class Config:
-        extra = "forbid"
-
-
-class Firmware(BaseModel):
-    id: UUID4
-    device_type: str
-    version_code: str
-    checksum_sha256: str
