@@ -12,7 +12,6 @@ from cryptography.exceptions import InvalidSignature
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
 from middleware.auth import user_auth, user_or_device_auth
 from schemas.channels import Channel
-from schemas.firmwares import Firmware
 from schemas.devices import (
     DeviceChallenge,
     DeviceChallengeValidation,
@@ -217,17 +216,24 @@ def get_device_channel(device):
     return Channel(**channel_data)
 
 
-def get_channel_firmware(channel) -> Optional[Firmware]:
-    firmware_id = channel.firmware
-    if not firmware_id:
+def get_channel_firmware(channel):
+    if not channel.firmware_id or not channel.firmware_release_code:
         return None
-    firmware_data = db.firmwares.find_one(
-        {"_id": firmware_id},
-        {"_id": 0, "device_type": 1, "version_code": 1, "checksum_sha256": 1},
+    release = db.firmware_releases.find_one(
+        {
+            "firmware_id": channel.firmware_id,
+            "version_code": channel.firmware_release_code,
+        },
+        {"_id": 1, "checksum_sha256": 1},
     )
-    if not firmware_data:
+    if not release:
         return None
-    return Firmware(id=firmware_id, **firmware_data)
+    return {
+        "release_id": release["_id"],
+        "firmware_id": channel.firmware_id,
+        "version_code": channel.firmware_release_code,
+        "checksum_sha256": release["checksum_sha256"],
+    }
 
 
 @router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
@@ -259,15 +265,19 @@ async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -
         raise HTTPException(status_code=404, detail="Firmware not found")
 
     firmware_version = device.get("firmware_version")
-    latest_version = firmware.version_code if firmware else firmware_version
+    latest_version = firmware["version_code"] if firmware else firmware_version
     update_available = firmware is not None and latest_version != firmware_version
 
     return {
         "update_available": update_available,
         "current_version": firmware_version,
         "latest_version": latest_version,
-        "download_url": f"/devices/{sn}/ota/firmware/bin" if update_available else None,
-        "checksum_sha256": firmware.checksum_sha256 if firmware else None
+        "download_url": (
+            f"/firmwares/{firmware['firmware_id']}/releases/"
+            f"{firmware['version_code']}/bin"
+            if update_available else None
+        ),
+        "checksum_sha256": firmware["checksum_sha256"] if firmware else None
     }
 
 
@@ -285,7 +295,7 @@ async def get_firmware_bin(sn: str, principal=Depends(user_or_device_auth)):
         raise HTTPException(status_code=404, detail="Firmware not found")
 
     try:
-        firmware_path = get_firmware_path(str(firmware.id))
+        firmware_path = get_firmware_path(str(firmware["release_id"]))
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
 
