@@ -73,7 +73,7 @@ async def create_user(body: UserCreate) -> User:
     check_username(body.username)
 
     user = {
-        "_id": str(uuid4()),
+        "_id": uuid4(),
         "username": body.username,
         "password_hash": get_password_hash(body.password),
         "name": body.name
@@ -169,7 +169,7 @@ async def create_user_token(body: UserCredentials) -> UserToken:
     token_hash = hashlib.sha256(token.encode()).hexdigest()
 
     db.user_tokens.insert_one({
-        "_id": str(uuid4()),
+        "_id": uuid4(),
         "user_id": user["_id"],
         "token_hash": token_hash,
         "expires_at": expires_at

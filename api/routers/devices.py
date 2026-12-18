@@ -197,7 +197,7 @@ def get_channel_firmware(channel) -> Optional[Firmware]:
     if not firmware_id:
         return None
     firmware_data = db.firmwares.find_one(
-        {"_id": str(firmware_id)},
+        {"_id": firmware_id},
         {"_id": 0, "device_type": 1, "version_code": 1, "checksum_sha256": 1},
     )
     if not firmware_data:

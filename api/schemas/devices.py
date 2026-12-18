@@ -1,10 +1,10 @@
 from typing import Any, Dict, List, Optional, Union
-from pydantic import BaseModel
+from pydantic import BaseModel, UUID4
 
 
 class Device(BaseModel):
     sn: str
-    channel: str
+    channel: UUID4
     firmware_version: Optional[Union[str, int]] = None
     config: Optional[Dict[str, Any]] = None
 
@@ -14,7 +14,7 @@ class Device(BaseModel):
 
 class DevicePatch(BaseModel):
     sn: Optional[str] = None
-    channel: Optional[str] = None
+    channel: Optional[UUID4] = None
     firmware_version: Optional[Union[str, int]] = None
     config: Optional[Dict[str, Any]] = None
 

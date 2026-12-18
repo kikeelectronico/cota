@@ -42,14 +42,14 @@ async def create_firmware(
         version_code=version_code,
         checksum_sha256=checksum_sha256,
     )
-    firmware_id = str(uuid4())
+    firmware_id = uuid4()
     firmware = body.model_dump()
 
-    save_firmware_binary(firmware_id, firmware_bin.file)
+    save_firmware_binary(str(firmware_id), firmware_bin.file)
     try:
         db.firmwares.insert_one({"_id": firmware_id, **firmware})
     except Exception:
-        delete_firmware_binary(firmware_id)
+        delete_firmware_binary(str(firmware_id))
         raise
 
     return {"id": firmware_id, **firmware}
@@ -58,7 +58,7 @@ async def create_firmware(
 @router.get("/firmwares/{firmware_id}", response_model=Firmware)
 async def get_firmware(firmware_id: UUID4) -> Firmware:
     firmware = db.firmwares.aggregate([
-        {"$match": {"_id": str(firmware_id)}},
+        {"$match": {"_id": firmware_id}},
         firmware_projection(),
     ])
     firmware = next(firmware, None)
@@ -69,11 +69,10 @@ async def get_firmware(firmware_id: UUID4) -> Firmware:
 
 @router.get("/firmwares/{firmware_id}/bin")
 async def download_firmware(firmware_id: UUID4):
-    firmware_id = str(firmware_id)
     if not db.firmwares.find_one({"_id": firmware_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Firmware not found")
     try:
-        firmware_path = get_firmware_path(firmware_id)
+        firmware_path = get_firmware_path(str(firmware_id))
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
     return FileResponse(firmware_path, media_type="application/octet-stream")
@@ -81,11 +80,10 @@ async def download_firmware(firmware_id: UUID4):
 
 @router.delete("/firmwares/{firmware_id}", status_code=204)
 async def delete_firmware(firmware_id: UUID4):
-    firmware_id = str(firmware_id)
     if not db.firmwares.find_one({"_id": firmware_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Firmware not found")
     if db.channels.find_one({"firmware": firmware_id}, {"_id": 1}):
         raise HTTPException(status_code=409, detail="Firmware is assigned to a channel")
 
-    delete_firmware_binary(firmware_id)
+    delete_firmware_binary(str(firmware_id))
     db.firmwares.delete_one({"_id": firmware_id})

@@ -25,7 +25,7 @@ def initialize_database():
         )
 
     db.users.insert_one({
-        "_id": str(uuid4()),
+        "_id": uuid4(),
         "username": username,
         "password_hash": users.get_password_hash(password),
         "name": username

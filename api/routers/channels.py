@@ -26,7 +26,7 @@ def get_channel_projection():
 def validate_firmware_type(device_type, firmware_id):
     if firmware_id is None:
         return
-    firmware = db.firmwares.find_one({"_id": str(firmware_id)}, {"device_type": 1})
+    firmware = db.firmwares.find_one({"_id": firmware_id}, {"device_type": 1})
     if not firmware:
         raise HTTPException(status_code=404, detail="Firmware not found")
     if firmware.get("device_type") != device_type:
@@ -42,8 +42,8 @@ async def get_channels():
 @router.post("/channels", status_code=201, response_model=Channel)
 async def create_channel(body: ChannelCreate) -> Channel:
     validate_firmware_type(body.device_type, body.firmware)
-    channel_id = str(uuid4())
-    channel = body.model_dump(mode="json")
+    channel_id = uuid4()
+    channel = body.model_dump()
     channel["_id"] = channel_id
 
     db.channels.insert_one(channel)
@@ -61,7 +61,7 @@ async def create_channel(body: ChannelCreate) -> Channel:
 @router.get("/channels/{channel_id}", response_model=Channel)
 async def get_channel_by_id(channel_id: UUID4) -> Channel:
     channels = db.channels.aggregate([
-        {"$match": {"_id": str(channel_id)}},
+        {"$match": {"_id": channel_id}},
         get_channel_projection()
     ])
     channel = next(channels, None)
@@ -73,21 +73,21 @@ async def get_channel_by_id(channel_id: UUID4) -> Channel:
 
 @router.put("/channels/{channel_id}", response_model=Channel)
 async def update_channel(channel_id: UUID4, body: ChannelUpdate) -> Channel:
-    current = db.channels.find_one({"_id": str(channel_id)})
+    current = db.channels.find_one({"_id": channel_id})
     if not current:
         raise HTTPException(status_code=404, detail="Channel not found")
-    changes = body.model_dump(exclude_unset=True, mode="json")
+    changes = body.model_dump(exclude_unset=True)
     firmware_id = changes.get("firmware", current.get("firmware"))
     validate_firmware_type(body.device_type, firmware_id)
     result = db.channels.update_one(
-        {"_id": str(channel_id)},
+        {"_id": channel_id},
         {"$set": changes}
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Channel not found")
 
     channels = db.channels.aggregate([
-        {"$match": {"_id": str(channel_id)}},
+        {"$match": {"_id": channel_id}},
         get_channel_projection()
     ])
     channel = next(channels, None)
@@ -99,19 +99,19 @@ async def update_channel(channel_id: UUID4, body: ChannelUpdate) -> Channel:
 
 @router.patch("/channels/{channel_id}", response_model=Channel)
 async def patch_channel(channel_id: UUID4, body: ChannelPatch) -> Channel:
-    current = db.channels.find_one({"_id": str(channel_id)})
+    current = db.channels.find_one({"_id": channel_id})
     if not current:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    changes = body.model_dump(exclude_unset=True, mode="json")
+    changes = body.model_dump(exclude_unset=True)
     next_device_type = changes.get("device_type", current.get("device_type"))
     next_firmware = changes.get("firmware", current.get("firmware"))
     validate_firmware_type(next_device_type, next_firmware)
     if changes:
-        db.channels.update_one({"_id": str(channel_id)}, {"$set": changes})
+        db.channels.update_one({"_id": channel_id}, {"$set": changes})
 
     channels = db.channels.aggregate([
-        {"$match": {"_id": str(channel_id)}},
+        {"$match": {"_id": channel_id}},
         get_channel_projection()
     ])
     channel = next(channels, None)
@@ -123,8 +123,8 @@ async def patch_channel(channel_id: UUID4, body: ChannelPatch) -> Channel:
 
 @router.delete("/channels/{channel_id}", status_code=204)
 async def delete_channel(channel_id: UUID4):
-    channel = db.channels.find_one({"_id": str(channel_id)}, {"firmware": 1})
+    channel = db.channels.find_one({"_id": channel_id}, {"firmware": 1})
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    db.channels.delete_one({"_id": str(channel_id)})
+    db.channels.delete_one({"_id": channel_id})
