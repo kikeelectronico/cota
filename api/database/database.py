@@ -1,7 +1,6 @@
 
 import pymongo
 import os
-from bson.binary import UuidRepresentation
 
 if not os.environ.get("MONGO_URI"):
     from dotenv import load_dotenv
@@ -14,6 +13,6 @@ MONGO_URI = os.environ.get(
 
 client = pymongo.MongoClient(
     MONGO_URI,
-    uuidRepresentation=UuidRepresentation.STANDARD,
+    uuidRepresentation="standard",
 )
 db = client["cota"]
