@@ -49,20 +49,20 @@ class DevicePing(BaseModel):
     last_contact: float
 
 
-class Challenge(BaseModel):
+class DeviceChallenge(BaseModel):
     sn: str
     challenge: str
     expires_at: float
 
 
-class ChallengeValidation(BaseModel):
+class DeviceChallengeValidation(BaseModel):
     sn: str
     challenge: str
     expires_at: float
     signature: str
 
 
-class Token(BaseModel):
+class DeviceToken(BaseModel):
     sn: str
     access_token: str
     expires_at: float
@@ -71,7 +71,7 @@ class Token(BaseModel):
 DeviceConfig = Dict[str, Any]
 
 
-class FirmwareUpdate(BaseModel):
+class DeviceFirmwareUpdate(BaseModel):
     update_available: bool
     current_version: Optional[Union[str, int]] = None
     latest_version: Optional[Union[str, int]] = None

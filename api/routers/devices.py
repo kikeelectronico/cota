@@ -14,16 +14,16 @@ from middleware.auth import user_auth, user_or_device_auth
 from schemas.channels import Channel
 from schemas.firmwares import Firmware
 from schemas.devices import (
-    Challenge,
-    ChallengeValidation,
+    DeviceChallenge,
+    DeviceChallengeValidation,
     Device,
     DeviceConfig,
     DeviceCreate,
     DevicePatch,
     DevicePing,
     DeviceUpdate,
-    FirmwareUpdate,
-    Token,
+    DeviceFirmwareUpdate,
+    DeviceToken,
 )
 
 from database.database import db
@@ -121,7 +121,7 @@ async def ping_device(sn: str, principal=Depends(user_or_device_auth)) -> Device
 
 
 @router.get("/devices/{sn}/auth/challenge")
-async def create_challenge(sn: str) -> Challenge:
+async def create_challenge(sn: str) -> DeviceChallenge:
 
     device = db.devices.find_one({"sn": sn})
     if not device:
@@ -144,7 +144,7 @@ async def create_challenge(sn: str) -> Challenge:
 
 
 @router.post("/devices/{sn}/auth/token")
-async def verify_device_auth(sn: str, body: ChallengeValidation) -> Token:
+async def verify_device_auth(sn: str, body: DeviceChallengeValidation) -> DeviceToken:
     challenge = body.model_dump()
 
     if challenge["sn"] != sn:
@@ -245,8 +245,8 @@ async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> 
     return config
 
 
-@router.get("/devices/{sn}/ota/firmwares", response_model=FirmwareUpdate)
-async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -> FirmwareUpdate:
+@router.get("/devices/{sn}/ota/firmwares", response_model=DeviceFirmwareUpdate)
+async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -> DeviceFirmwareUpdate:
     check_device_access(sn, principal)
 
     device = db.devices.find_one({"sn": sn})
