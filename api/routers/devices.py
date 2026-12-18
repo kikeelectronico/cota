@@ -4,6 +4,7 @@ from typing import Optional
 import time
 import secrets
 import base64
+from uuid import uuid4
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
@@ -34,6 +35,7 @@ async def get_devices():
 @router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_auth)])
 async def create_device(body: Device) -> Device:
     device = body.model_dump()
+    device["_id"] = uuid4()
 
     if db.devices.find_one({"sn": device["sn"]}):
         raise HTTPException(status_code=409, detail="Device already exists")
