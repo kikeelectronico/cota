@@ -38,7 +38,36 @@ async def create_firmware(
     return {"id": firmware_id, **firmware}
 
 
-@router.get("/firmwares/{firmware_id}")
+def firmware_projection():
+    return {
+        "$project": {
+            "_id": 0,
+            "id": "$_id",
+            "device_type": 1,
+            "version_code": 1,
+            "checksum_sha256": 1,
+        }
+    }
+
+
+@router.get("/firmwares", response_model=list[Firmware])
+async def get_firmwares():
+    return list(db.firmwares.aggregate([firmware_projection()]))
+
+
+@router.get("/firmwares/{firmware_id}", response_model=Firmware)
+async def get_firmware(firmware_id: UUID4) -> Firmware:
+    firmware = db.firmwares.aggregate([
+        {"$match": {"_id": str(firmware_id)}},
+        firmware_projection(),
+    ])
+    firmware = next(firmware, None)
+    if not firmware:
+        raise HTTPException(status_code=404, detail="Firmware not found")
+    return firmware
+
+
+@router.get("/firmwares/{firmware_id}/bin")
 async def download_firmware(firmware_id: UUID4):
     firmware_id = str(firmware_id)
     if not db.firmwares.find_one({"_id": firmware_id}, {"_id": 1}):
