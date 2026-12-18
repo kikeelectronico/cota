@@ -31,17 +31,6 @@ async def get_devices():
     return list(devices)
 
 
-@router.get("/devices/{sn}", response_model=Device)
-async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
-    check_device_access(sn, principal)
-
-    device = db.devices.find_one({"sn": sn}, {"_id": 0})
-    if not device:
-        raise HTTPException(status_code=404, detail="Device not found")
-
-    return device
-
-
 @router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_auth)])
 async def create_device(body: Device) -> Device:
     device = body.model_dump()
@@ -51,6 +40,17 @@ async def create_device(body: Device) -> Device:
 
     db.devices.insert_one(device)
     return body
+
+
+@router.get("/devices/{sn}", response_model=Device)
+async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
+    check_device_access(sn, principal)
+
+    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    return device
 
 
 @router.put("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
@@ -205,6 +205,21 @@ def get_channel_firmware(channel) -> Optional[Firmware]:
     return Firmware(id=firmware_id, **firmware_data)
 
 
+@router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
+async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> DeviceConfig:
+    check_device_access(sn, principal)
+
+    device = db.devices.find_one({"sn": sn})
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    channel = get_device_channel(device)
+    config = channel.config.copy()
+    config.update(device.get("config") or {})
+
+    return config
+
+
 @router.get("/devices/{sn}/ota/firmwares", response_model=FirmwareUpdate)
 async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -> FirmwareUpdate:
     check_device_access(sn, principal)
@@ -250,18 +265,3 @@ async def get_firmware_bin(sn: str, principal=Depends(user_or_device_auth)):
         raise HTTPException(status_code=404, detail="Firmware binary not found")
 
     return FileResponse(firmware_path, media_type="application/octet-stream")
-
-
-@router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
-async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> DeviceConfig:
-    check_device_access(sn, principal)
-
-    device = db.devices.find_one({"sn": sn})
-    if not device:
-        raise HTTPException(status_code=404, detail="Device not found")
-
-    channel = get_device_channel(device)
-    config = channel.config.copy()
-    config.update(device.get("config") or {})
-
-    return config

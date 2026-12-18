@@ -68,20 +68,6 @@ async def get_users(principal=Depends(user_auth)):
     return [user]
 
 
-@router.get("/users/{username}", response_model=User)
-async def get_user(username: str, principal=Depends(user_auth)) -> User:
-    check_user_access(username, principal)
-
-    user = db.users.find_one(
-        {"username": username},
-        {"_id": 0, "username": 1, "name": 1}
-    )
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return user
-
-
 @router.post("/users", status_code=201, response_model=User, dependencies=[Depends(user_auth)])
 async def create_user(body: UserCreate) -> User:
     check_username(body.username)
@@ -95,6 +81,20 @@ async def create_user(body: UserCreate) -> User:
     db.users.insert_one(user)
 
     return {"username": user["username"], "name": user["name"]}
+
+
+@router.get("/users/{username}", response_model=User)
+async def get_user(username: str, principal=Depends(user_auth)) -> User:
+    check_user_access(username, principal)
+
+    user = db.users.find_one(
+        {"username": username},
+        {"_id": 0, "username": 1, "name": 1}
+    )
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return user
 
 
 @router.put("/users/{username}", response_model=User)

@@ -13,6 +13,23 @@ from storage.storage import delete_firmware_binary, get_firmware_path, save_firm
 router = APIRouter(dependencies=[Depends(user_auth)])
 
 
+def firmware_projection():
+    return {
+        "$project": {
+            "_id": 0,
+            "id": "$_id",
+            "device_type": 1,
+            "version_code": 1,
+            "checksum_sha256": 1,
+        }
+    }
+
+
+@router.get("/firmwares", response_model=list[Firmware])
+async def get_firmwares():
+    return list(db.firmwares.aggregate([firmware_projection()]))
+
+
 @router.post("/firmwares", status_code=201, response_model=Firmware)
 async def create_firmware(
     device_type: str = Form(...),
@@ -36,23 +53,6 @@ async def create_firmware(
         raise
 
     return {"id": firmware_id, **firmware}
-
-
-def firmware_projection():
-    return {
-        "$project": {
-            "_id": 0,
-            "id": "$_id",
-            "device_type": 1,
-            "version_code": 1,
-            "checksum_sha256": 1,
-        }
-    }
-
-
-@router.get("/firmwares", response_model=list[Firmware])
-async def get_firmwares():
-    return list(db.firmwares.aggregate([firmware_projection()]))
 
 
 @router.get("/firmwares/{firmware_id}", response_model=Firmware)

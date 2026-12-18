@@ -39,19 +39,6 @@ async def get_channels():
     return list(channels)
 
 
-@router.get("/channels/{channel_id}", response_model=Channel)
-async def get_channel_by_id(channel_id: UUID4) -> Channel:
-    channels = db.channels.aggregate([
-        {"$match": {"_id": str(channel_id)}},
-        get_channel_projection()
-    ])
-    channel = next(channels, None)
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
-    
-    return channel
-
-
 @router.post("/channels", status_code=201, response_model=Channel)
 async def create_channel(body: ChannelCreate) -> Channel:
     validate_firmware_type(body.device_type, body.firmware)
@@ -69,6 +56,19 @@ async def create_channel(body: ChannelCreate) -> Channel:
         "config": channel["config"],
         "firmware": channel["firmware"]
     }
+
+
+@router.get("/channels/{channel_id}", response_model=Channel)
+async def get_channel_by_id(channel_id: UUID4) -> Channel:
+    channels = db.channels.aggregate([
+        {"$match": {"_id": str(channel_id)}},
+        get_channel_projection()
+    ])
+    channel = next(channels, None)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    return channel
 
 
 @router.put("/channels/{channel_id}", response_model=Channel)
