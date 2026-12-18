@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Optional, Union
 from pydantic import BaseModel, UUID4
 
 
@@ -10,18 +10,38 @@ class Device(BaseModel):
     config: Optional[Dict[str, Any]] = None
 
     class Config:
-        extra = "allow"
+        extra = "ignore"
+
+
+class DeviceCreate(BaseModel):
+    name: str
+    sn: str
+    channel: UUID4
+    firmware_version: Optional[Union[str, int]] = None
+    config: Optional[Dict[str, Any]] = None
+
+    class Config:
+        extra = "forbid"
+
+
+class DeviceUpdate(BaseModel):
+    name: str
+    channel: UUID4
+    firmware_version: Optional[Union[str, int]] = None
+    config: Optional[Dict[str, Any]] = None
+
+    class Config:
+        extra = "forbid"
 
 
 class DevicePatch(BaseModel):
     name: Optional[str] = None
-    sn: Optional[str] = None
     channel: Optional[UUID4] = None
     firmware_version: Optional[Union[str, int]] = None
     config: Optional[Dict[str, Any]] = None
 
     class Config:
-        extra = "allow"
+        extra = "forbid"
 
 
 class DevicePing(BaseModel):
@@ -43,17 +63,17 @@ DeviceConfig = Dict[str, Any]
 class Challenge(BaseModel):
     sn: str
     challenge: str
-    expires_at: int
+    expires_at: float
 
 
-class ChallegeValidation(BaseModel):
+class ChallengeValidation(BaseModel):
     sn: str
     challenge: str
-    expires_at: int
+    expires_at: float
     signature: str
 
 
 class Token(BaseModel):
     sn: str
     access_token: str
-    expires_at: int
+    expires_at: float

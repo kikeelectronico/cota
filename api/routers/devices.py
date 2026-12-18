@@ -13,7 +13,18 @@ from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
 from middleware.auth import user_auth, user_or_device_auth
 from schemas.channels import Channel
 from schemas.firmwares import Firmware
-from schemas.devices import Challenge, ChallegeValidation, Device, DeviceConfig, DevicePatch, DevicePing, FirmwareUpdate, Token
+from schemas.devices import (
+    Challenge,
+    ChallengeValidation,
+    Device,
+    DeviceConfig,
+    DeviceCreate,
+    DevicePatch,
+    DevicePing,
+    DeviceUpdate,
+    FirmwareUpdate,
+    Token,
+)
 
 from database.database import db
 from storage.storage import get_firmware_path
@@ -26,14 +37,28 @@ def check_device_access(sn, principal):
         raise HTTPException(status_code=403, detail="A device can only access itself")
 
 
+def serialize_device(device):
+    return {
+        "name": device["name"],
+        "sn": device["sn"],
+        "channel": device["channel"],
+        "firmware_version": device.get("firmware_version"),
+        "config": device.get("config"),
+    }
+
+
 @router.get("/devices", response_model=list[Device], dependencies=[Depends(user_auth)])
 async def get_devices():
-    devices = db.devices.find({}, {"_id": 0})
-    return list(devices)
+    devices = db.devices.find(
+        {},
+        {"_id": 0, "name": 1, "sn": 1, "channel": 1,
+         "firmware_version": 1, "config": 1},
+    )
+    return [serialize_device(device) for device in devices]
 
 
 @router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_auth)])
-async def create_device(body: Device) -> Device:
+async def create_device(body: DeviceCreate) -> Device:
     device = body.model_dump()
     device["_id"] = uuid4()
 
@@ -41,48 +66,46 @@ async def create_device(body: Device) -> Device:
         raise HTTPException(status_code=409, detail="Device already exists")
 
     db.devices.insert_one(device)
-    return body
+    return serialize_device(device)
 
 
 @router.get("/devices/{sn}", response_model=Device)
 async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
     check_device_access(sn, principal)
 
-    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    device = db.devices.find_one(
+        {"sn": sn},
+        {"_id": 0, "name": 1, "sn": 1, "channel": 1,
+         "firmware_version": 1, "config": 1},
+    )
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    return device
+    return serialize_device(device)
 
 
 @router.put("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
-async def update_device(sn: str, body: Device) -> Device:
-    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+async def update_device(sn: str, body: DeviceUpdate) -> Device:
+    device = db.devices.find_one({"sn": sn})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    if body.sn != sn:
-        raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
-
-    device = body.model_dump()
-    db.devices.replace_one({"sn": sn}, device)
-    return device
+    updated_device = dict(device)
+    updated_device.update(body.model_dump())
+    db.devices.replace_one({"_id": device["_id"]}, updated_device)
+    return serialize_device(updated_device)
 
 
 @router.patch("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
 async def patch_device(sn: str, body: DevicePatch) -> Device:
-    device = db.devices.find_one({"sn": sn}, {"_id": 0})
+    device = db.devices.find_one({"sn": sn})
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    if body.sn is not None and body.sn != sn:
-        raise HTTPException(status_code=400, detail="Device serial number cannot be changed")
-
     changes = body.model_dump(exclude_unset=True)
-    changes.pop("sn", None)
     db.devices.update_one({"sn": sn}, {"$set": changes})
     device.update(changes)
-    return device
+    return serialize_device(device)
 
 
 @router.put("/devices/{sn}/ping", response_model=DevicePing)
@@ -121,7 +144,7 @@ async def create_challenge(sn: str) -> Challenge:
 
 
 @router.post("/devices/{sn}/auth/token")
-async def verify_device_auth(sn: str, body: ChallegeValidation) -> Token:
+async def verify_device_auth(sn: str, body: ChallengeValidation) -> Token:
     challenge = body.model_dump()
 
     if challenge["sn"] != sn:
