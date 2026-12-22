@@ -6,7 +6,7 @@ import secrets
 import base64
 import hashlib
 from uuid import uuid4
-from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
@@ -103,6 +103,17 @@ async def patch_device(sn: str, body: DevicePatch) -> Device:
         raise HTTPException(status_code=404, detail="Device not found")
 
     changes = body.model_dump(exclude_unset=True)
+    if "public_key" in changes:
+        if changes["public_key"] is None:
+            raise HTTPException(status_code=422, detail="public_key cannot be null")
+        try:
+            public_key = serialization.load_pem_public_key(changes["public_key"].encode())
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Invalid public key")
+
+        if not isinstance(public_key, rsa.RSAPublicKey):
+            raise HTTPException(status_code=422, detail="Public key must be RSA")
+
     db.devices.update_one({"sn": sn}, {"$set": changes})
     device.update(changes)
     return serialize_device(device)

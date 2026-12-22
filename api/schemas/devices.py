@@ -39,6 +39,7 @@ class DevicePatch(BaseModel):
     channel: Optional[UUID4] = None
     firmware_version: Optional[Union[str, int]] = None
     config: Optional[Dict[str, Any]] = None
+    public_key: Optional[str] = None
 
     class Config:
         extra = "forbid"
