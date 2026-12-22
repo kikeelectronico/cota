@@ -39,8 +39,9 @@ async def device_auth(credentials: HTTPAuthorizationCredentials = Depends(bearer
     if not credentials:
         unauthorized()
 
+    token_hash = hashlib.sha256(credentials.credentials.encode()).hexdigest()
     device = db.devices.find_one({
-        "access_token.token": credentials.credentials,
+        "access_token.token_hash": token_hash,
         "access_token.expires_at": {"$gt": time.time()}
     }, {"_id": 0, "sn": 1})
     if not device:
@@ -63,8 +64,9 @@ async def user_or_device_auth(credentials: HTTPAuthorizationCredentials = Depend
         if user:
             return {"type": "user", "username": user["username"]}
 
+    token_hash = hashlib.sha256(credentials.credentials.encode()).hexdigest()
     device = db.devices.find_one({
-        "access_token.token": credentials.credentials,
+        "access_token.token_hash": token_hash,
         "access_token.expires_at": {"$gt": time.time()}
     }, {"_id": 0, "sn": 1})
     if device:

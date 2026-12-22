@@ -4,6 +4,7 @@ from typing import Optional
 import time
 import secrets
 import base64
+import hashlib
 from uuid import uuid4
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import serialization, hashes
@@ -186,12 +187,13 @@ async def verify_device_auth(sn: str, body: DeviceChallengeValidation) -> Device
 
     # Create the acess token
     token = secrets.token_hex(32)
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
     expires_at = time.time() + TOKEN_EXPIRATION_TIME
 
     filter = {"sn": challenge["sn"]}
     data = {
         "access_token": {
-            "token": token,
+            "token_hash": token_hash,
             "expires_at": expires_at
         }
     }
