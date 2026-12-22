@@ -149,10 +149,6 @@ async def verify_device_auth(sn: str, body: DeviceChallengeValidation) -> Device
     if challenge["sn"] != sn:
         raise HTTPException(status_code=403, detail="Device serial number does not match")
 
-    # Validate the challenge
-    if not (challenge["expires_at"] > time.time()):
-        raise HTTPException(status_code=403, detail="Expired challenge")
-
     challenge_entry = db.challenges.find_one({
         "sn": challenge["sn"],
         "challenge": challenge["challenge"]
@@ -160,6 +156,11 @@ async def verify_device_auth(sn: str, body: DeviceChallengeValidation) -> Device
 
     if not challenge_entry:
         raise HTTPException(status_code=403, detail="Invalid challenge")
+
+    # Validate the expiration stored by the server
+    if challenge_entry.get("expires_at", 0) <= time.time():
+        db.challenges.delete_one({"_id": challenge_entry["_id"]})
+        raise HTTPException(status_code=403, detail="Expired challenge")
 
     # Get the device public key
     device = db.devices.find_one({"sn": challenge["sn"]}, {"_id": 0, "public_key": 1})
