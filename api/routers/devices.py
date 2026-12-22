@@ -274,8 +274,7 @@ async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -
         "current_version": firmware_version,
         "latest_version": latest_version,
         "download_url": (
-            f"/firmwares/{firmware['firmware_id']}/releases/"
-            f"{firmware['version_code']}/bin"
+            f"/devices/{sn}/ota/firmware/bin"
             if update_available else None
         ),
         "checksum_sha256": firmware["checksum_sha256"] if firmware else None
