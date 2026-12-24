@@ -47,7 +47,15 @@ class DevicePatch(BaseModel):
 
 class DevicePing(BaseModel):
     sn: str
+    firmware_version: Union[str, int]
     last_contact: float
+
+
+class DevicePingRequest(BaseModel):
+    firmware_version: Union[str, int]
+
+    class Config:
+        extra = "forbid"
 
 
 class DeviceChallenge(BaseModel):

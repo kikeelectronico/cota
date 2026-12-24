@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
-from middleware.auth import user_auth, user_or_device_auth
+from middleware.auth import device_auth, user_auth, user_or_device_auth
 from schemas.channels import Channel
 from schemas.devices import (
     DeviceChallenge,
@@ -21,6 +21,7 @@ from schemas.devices import (
     DeviceCreate,
     DevicePatch,
     DevicePing,
+    DevicePingRequest,
     DeviceUpdate,
     DeviceFirmwareUpdate,
     DeviceToken,
@@ -120,15 +121,29 @@ async def patch_device(sn: str, body: DevicePatch) -> Device:
 
 
 @router.put("/devices/{sn}/ping", response_model=DevicePing)
-async def ping_device(sn: str, principal=Depends(user_or_device_auth)) -> DevicePing:
+async def ping_device(
+    sn: str,
+    body: DevicePingRequest,
+    principal=Depends(device_auth),
+) -> DevicePing:
     check_device_access(sn, principal)
 
-    last_contact = time.time()
-    result = db.devices.update_one({"sn": sn}, {"$set": {"last_contact": last_contact}})
-    if result.matched_count == 0:
+    device = db.devices.find_one({"sn": sn}, {"firmware_version": 1})
+    if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    return {"sn": sn, "last_contact": last_contact}
+    last_contact = time.time()
+    changes = {"last_contact": last_contact}
+    if device.get("firmware_version") != body.firmware_version:
+        changes["firmware_version"] = body.firmware_version
+
+    db.devices.update_one({"sn": sn}, {"$set": changes})
+
+    return {
+        "sn": sn,
+        "firmware_version": body.firmware_version,
+        "last_contact": last_contact,
+    }
 
 
 @router.get("/devices/{sn}/auth/challenge")
