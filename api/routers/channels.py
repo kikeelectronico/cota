@@ -3,11 +3,11 @@ from pydantic import UUID4
 from uuid import uuid4
 
 from database.database import db
-from middleware.auth import user_auth
+from middleware.auth import user_or_service_account_auth
 from schemas.channels import Channel, ChannelCreate, ChannelPatch, ChannelUpdate
 
 
-router = APIRouter(dependencies=[Depends(user_auth)])
+router = APIRouter(dependencies=[Depends(user_or_service_account_auth)])
 
 
 def get_channel_projection():

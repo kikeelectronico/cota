@@ -5,12 +5,12 @@ from fastapi.responses import FileResponse
 from pydantic import UUID4
 
 from database.database import db
-from middleware.auth import user_auth
+from middleware.auth import user_or_service_account_auth
 from schemas.firmwares import Firmware, FirmwareCreate, FirmwareRelease
 from storage.storage import delete_firmware_binary, get_firmware_path, save_firmware_binary
 
 
-router = APIRouter(dependencies=[Depends(user_auth)])
+router = APIRouter(dependencies=[Depends(user_or_service_account_auth)])
 
 
 def firmware_projection():

@@ -6,13 +6,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from database.database import client, db
-from routers import channels, devices, firmwares, users
+from routers import channels, devices, firmwares, service_accounts, users
 
 
 def initialize_database():
     load_dotenv(dotenv_path=".env")
     client.admin.command("ping")
     db.users.create_index("username", unique=True)
+    db.service_accounts.create_index("client_id", unique=True)
 
     if db.users.count_documents({}) > 0:
         return
@@ -43,6 +44,7 @@ app.include_router(devices.router)
 app.include_router(channels.router)
 app.include_router(firmwares.router)
 app.include_router(users.router)
+app.include_router(service_accounts.router)
 
 if __name__ == "__main__":
    import uvicorn

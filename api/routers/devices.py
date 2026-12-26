@@ -11,7 +11,11 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.exceptions import InvalidSignature
 
 from config.constants import CHALLENGE_EXPIRATION_TIME, TOKEN_EXPIRATION_TIME
-from middleware.auth import device_auth, user_auth, user_or_device_auth
+from middleware.auth import (
+    device_auth,
+    user_or_service_account_auth,
+    user_or_service_account_or_device_auth,
+)
 from schemas.channels import Channel
 from schemas.devices import (
     DeviceChallenge,
@@ -49,7 +53,7 @@ def serialize_device(device):
     }
 
 
-@router.get("/devices", response_model=list[Device], dependencies=[Depends(user_auth)])
+@router.get("/devices", response_model=list[Device], dependencies=[Depends(user_or_service_account_auth)])
 async def get_devices():
     devices = db.devices.find(
         {},
@@ -59,7 +63,7 @@ async def get_devices():
     return [serialize_device(device) for device in devices]
 
 
-@router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_auth)])
+@router.post("/devices", status_code=201, response_model=Device, dependencies=[Depends(user_or_service_account_auth)])
 async def create_device(body: DeviceCreate) -> Device:
     device = body.model_dump()
     device["_id"] = uuid4()
@@ -72,7 +76,7 @@ async def create_device(body: DeviceCreate) -> Device:
 
 
 @router.get("/devices/{sn}", response_model=Device)
-async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
+async def get_device(sn: str, principal=Depends(user_or_service_account_or_device_auth)) -> Device:
     check_device_access(sn, principal)
 
     device = db.devices.find_one(
@@ -86,7 +90,7 @@ async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
     return serialize_device(device)
 
 
-@router.put("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
+@router.put("/devices/{sn}", response_model=Device, dependencies=[Depends(user_or_service_account_auth)])
 async def update_device(sn: str, body: DeviceUpdate) -> Device:
     device = db.devices.find_one({"sn": sn})
     if not device:
@@ -98,7 +102,7 @@ async def update_device(sn: str, body: DeviceUpdate) -> Device:
     return serialize_device(updated_device)
 
 
-@router.patch("/devices/{sn}", response_model=Device, dependencies=[Depends(user_auth)])
+@router.patch("/devices/{sn}", response_model=Device, dependencies=[Depends(user_or_service_account_auth)])
 async def patch_device(sn: str, body: DevicePatch) -> Device:
     device = db.devices.find_one({"sn": sn})
     if not device:
@@ -267,7 +271,7 @@ def get_channel_firmware(channel):
 
 
 @router.get("/devices/{sn}/ota/config", response_model=DeviceConfig)
-async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> DeviceConfig:
+async def get_device_config(sn: str, principal=Depends(user_or_service_account_or_device_auth)) -> DeviceConfig:
     check_device_access(sn, principal)
 
     device = db.devices.find_one({"sn": sn})
@@ -282,7 +286,7 @@ async def get_device_config(sn: str, principal=Depends(user_or_device_auth)) -> 
 
 
 @router.get("/devices/{sn}/ota/firmwares", response_model=DeviceFirmwareUpdate)
-async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -> DeviceFirmwareUpdate:
+async def get_firmware_update(sn: str, principal=Depends(user_or_service_account_or_device_auth)) -> DeviceFirmwareUpdate:
     check_device_access(sn, principal)
 
     device = db.devices.find_one({"sn": sn})
@@ -311,7 +315,7 @@ async def get_firmware_update(sn: str, principal=Depends(user_or_device_auth)) -
 
 
 @router.get("/devices/{sn}/ota/firmware/bin")
-async def get_firmware_bin(sn: str, principal=Depends(user_or_device_auth)):
+async def get_firmware_bin(sn: str, principal=Depends(user_or_service_account_or_device_auth)):
     check_device_access(sn, principal)
 
     device = db.devices.find_one({"sn": sn})
