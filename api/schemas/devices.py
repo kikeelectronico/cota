@@ -8,6 +8,7 @@ class Device(BaseModel):
     channel: UUID4
     firmware_version: Optional[Union[str, int]] = None
     config: Optional[Dict[str, Any]] = None
+    last_contact: Optional[float] = None
 
     class Config:
         extra = "ignore"

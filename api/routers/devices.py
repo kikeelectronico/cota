@@ -45,6 +45,7 @@ def serialize_device(device):
         "channel": device["channel"],
         "firmware_version": device.get("firmware_version"),
         "config": device.get("config"),
+        "last_contact": device.get("last_contact"),
     }
 
 
@@ -53,7 +54,7 @@ async def get_devices():
     devices = db.devices.find(
         {},
         {"_id": 0, "name": 1, "sn": 1, "channel": 1,
-         "firmware_version": 1, "config": 1},
+         "firmware_version": 1, "config": 1, "last_contact": 1},
     )
     return [serialize_device(device) for device in devices]
 
@@ -77,7 +78,7 @@ async def get_device(sn: str, principal=Depends(user_or_device_auth)) -> Device:
     device = db.devices.find_one(
         {"sn": sn},
         {"_id": 0, "name": 1, "sn": 1, "channel": 1,
-         "firmware_version": 1, "config": 1},
+         "firmware_version": 1, "config": 1, "last_contact": 1},
     )
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
